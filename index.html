@@ -1,57 +1,81 @@
-
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>導演我最行 加強版 App (InspoDirector AI)</title>
+
+    <!-- SEO & Social -->
+    <title>導演我最行 加強版 (InspoDirector AI) · 專業分鏡腳本生成器</title>
+    <meta name="description" content="InspoDirector AI — 由 Gemini AI 驅動的專業影片分鏡腳本生成器，支援多種導演風格、視覺色調與敘事結構，一鍵生成 Kling AI 影像提示詞。">
+    <meta name="keywords" content="分鏡腳本, AI 導演, Gemini AI, Kling AI, 影片腳本, 視覺風格, InspoDirector">
+    <meta name="author" content="InspoDirector AI">
+    <meta property="og:title" content="InspoDirector AI · 專業分鏡腳本生成器">
+    <meta property="og:description" content="由 Gemini AI 驅動的專業分鏡腳本工具，支援 30+ 導演風格與結構模式。">
+    <meta property="og:type" content="website">
+
+    <!-- PWA / 行動裝置優化 -->
+    <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="InspoDirector AI">
+
+    <!-- DNS Prefetch / Preconnect 加速外部資源載入 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
+    <link rel="dns-prefetch" href="https://cdn.tailwindcss.com">
+
+    <!-- 字體 -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+
+    <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+
     <style>
+        /* ---- 全域基礎 ---- */
+        *, *::before, *::after { box-sizing: border-box; }
+
         body {
-            font-family: 'Noto Sans TC', sans-serif;
+            font-family: 'Noto Sans TC', system-ui, -apple-system, sans-serif;
             background-color: #0f172a;
             color: #f8fafc;
-        }
-        .custom-scrollbar::-webkit-scrollbar {
-            width: 6px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-track {
-            background: #1e293b;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb {
-            background: #475569;
-            border-radius: 10px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-            background: #64748b;
-        }
-        @keyframes fade-in {
-            from { opacity: 0; transform: translateY(10px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-        .animate-fade-in {
-            animation: fade-in 0.4s ease-out forwards;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
         }
 
-        /* Print / PDF Styles */
+        /* ---- 自訂捲軸 ---- */
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #1e293b; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #475569; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+        /* ---- 淡入動畫 ---- */
+        @keyframes fade-in {
+            from { opacity: 0; transform: translateY(12px); }
+            to   { opacity: 1; transform: translateY(0);     }
+        }
+        .animate-fade-in { animation: fade-in 0.4s ease-out forwards; }
+
+        /* ---- 列印 / PDF 樣式 ---- */
         @media print {
-            @page {
-                margin: 1.5cm;
-                size: A4;
-            }
-            body {
-                background-color: white !important;
-                color: black !important;
-            }
-            header, .step-indicator, .export-controls, .floating-actions, .no-print, button {
-                display: none !important;
-            }
-            #root {
-                background: white !important;
-                padding: 0 !important;
-            }
+            @page { margin: 1.5cm; size: A4; }
+
+            body { background-color: white !important; color: black !important; }
+
+            header,
+            .step-indicator,
+            .export-controls,
+            .floating-actions,
+            .no-print,
+            button { display: none !important; }
+
+            #root { background: white !important; padding: 0 !important; }
+
+            /* 場景卡片 */
             .scene-card {
                 break-inside: avoid;
                 border: 2px solid #000 !important;
@@ -66,6 +90,8 @@
                 color: black !important;
                 border-color: #000 !important;
             }
+
+            /* 圖像容器 */
             .scene-image-container {
                 min-height: 200px !important;
                 background-color: #fff !important;
@@ -76,50 +102,61 @@
                 max-width: 100% !important;
                 height: auto !important;
             }
-            .bg-slate-900, .bg-slate-800, .bg-slate-900\/50, .bg-slate-950\/50 {
+
+            /* 清除深色背景 */
+            .bg-slate-900,
+            .bg-slate-800,
+            [class*="bg-slate-9"],
+            [class*="bg-slate-8"] {
                 background-color: transparent !important;
                 background: none !important;
             }
+
+            /* 文字顏色覆寫 */
             .text-yellow-500, .text-blue-400 {
                 color: black !important;
                 font-weight: bold !important;
             }
+
+            /* 全寬容器 */
             .container {
                 max-width: 100% !important;
                 width: 100% !important;
                 padding: 0 !important;
                 margin: 0 !important;
             }
+
+            /* Textarea 列印呈現 */
             textarea {
                 border: none !important;
                 padding: 0 !important;
                 background: transparent !important;
                 overflow: visible !important;
                 height: auto !important;
+                resize: none !important;
             }
-            /* Force Grid Layout for Print if possible */
-            .grid {
-                display: block !important;
-            }
-            .lg\:col-span-5, .lg\:col-span-7 {
-                width: 100% !important;
-                display: block !important;
-            }
+
+            /* 格線強制單欄 */
+            .grid { display: block !important; }
+            .lg\:col-span-5,
+            .lg\:col-span-7 { width: 100% !important; display: block !important; }
         }
     </style>
-<script type="importmap">
-{
-  "imports": {
-    "react": "https://esm.sh/react@^19.2.3",
-    "react/": "https://esm.sh/react@^19.2.3/",
-    "@google/genai": "https://esm.sh/@google/genai@^1.35.0",
-    "react-dom": "https://esm.sh/react-dom@^19.2.3",
-    "react-dom/": "https://esm.sh/react-dom@^19.2.3/",
-    "docx": "https://esm.sh/docx@^9.1.1",
-    "file-saver": "https://esm.sh/file-saver@^2.0.5"
-  }
-}
-</script>
+
+    <!-- ES Module Import Map -->
+    <script type="importmap">
+    {
+      "imports": {
+        "react":       "https://esm.sh/react@^19.2.3",
+        "react/":      "https://esm.sh/react@^19.2.3/",
+        "react-dom":   "https://esm.sh/react-dom@^19.2.3",
+        "react-dom/":  "https://esm.sh/react-dom@^19.2.3/",
+        "@google/genai": "https://esm.sh/@google/genai@^1.35.0",
+        "docx":        "https://esm.sh/docx@^9.1.1",
+        "file-saver":  "https://esm.sh/file-saver@^2.0.5"
+      }
+    }
+    </script>
 </head>
 <body>
     <div id="root"></div>
