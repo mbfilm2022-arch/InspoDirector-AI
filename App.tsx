@@ -89,9 +89,13 @@ const FEATURES = [
 ];
 
 const SKETCH_STYLES = [
-  { id: 'pencil', label: '鉛筆線稿', prompt: 'rough pencil sketch, storyboard art' },
-  { id: 'asian_realistic', label: '真人亞洲風格', prompt: 'Realistic cinematic photography, featuring Asian characters, 8k' },
-  { id: '2d', label: '2D 動漫風格', prompt: '2D anime style, clean lines, high quality illustration' }
+  { id: 'pencil', label: '鉛筆線稿', prompt: 'rough pencil sketch, storyboard art, hand-drawn, graphite lines' },
+  { id: 'charcoal', label: '炭筆質感', prompt: 'charcoal drawing, expressive strokes, high contrast, storyboard art' },
+  { id: 'watercolor', label: '水彩分鏡', prompt: 'watercolor painting, soft washes, storyboard art, artistic' },
+  { id: 'digital', label: '數位彩繪', prompt: '數位彩繪, digital painting, clean colors, concept art, storyboard illustration' },
+  { id: '2d_anime', label: '2D動畫', prompt: '2D anime style, clean lines, cel shaded, high quality animation frame' },
+  { id: 'realistic', label: '真人寫實', prompt: 'Photorealistic cinematic photography, 8k, highly detailed, movie still' },
+  { id: 'asian_realistic', label: '亞洲真人', prompt: 'Realistic cinematic photography, featuring Asian characters, 8k, highly detailed, movie still' }
 ];
 
 // --- 工具組件 ---
@@ -110,12 +114,13 @@ const INITIAL_FORM_DATA: ScriptRequest = {
   features: ['高潮點強調', '旁白主導']
 };
 
-const Header = ({ 
+ const Header = ({ 
   showExport, 
   onExportWord, 
   onExportPDF,
   onOpenHistory,
   onNewProject,
+  onSaveAll,
   user,
   onSignIn,
   onSignOut,
@@ -127,6 +132,7 @@ const Header = ({
   onExportPDF: () => void;
   onOpenHistory: () => void;
   onNewProject: () => void;
+  onSaveAll: () => void;
   user: any;
   onSignIn: () => void;
   onSignOut: () => void;
@@ -168,6 +174,16 @@ const Header = ({
 
       {/* Right: Actions */}
       <div className="flex items-center gap-2 md:gap-4">
+        {/* Save All */}
+        <button 
+          onClick={onSaveAll}
+          className="h-9 md:h-10 px-3 md:px-4 bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-emerald-500 hover:text-slate-950 transition-all flex items-center gap-2"
+          title="儲存所有數據"
+        >
+          <i className="fas fa-save"></i>
+          <span className="hidden sm:inline">儲存</span>
+        </button>
+
         {/* New Project */}
         <button 
           onClick={onNewProject}
@@ -255,7 +271,7 @@ const SuggestionDropdown = ({ label, value, options, onSelect }: { label: string
 
   return (
     <div className="space-y-2 relative" ref={ref}>
-      <label className="block text-xs font-black text-slate-500 uppercase tracking-widest flex items-center gap-2">
+      <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-2">
         <span className="w-1.5 h-1.5 bg-yellow-500 rounded-full"></span> {label}
       </label>
       <button 
@@ -267,13 +283,13 @@ const SuggestionDropdown = ({ label, value, options, onSelect }: { label: string
         <i className={`fas fa-chevron-down text-[10px] transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`}></i>
       </button>
       {isOpen && (
-        <div className="absolute z-[100] w-full mt-2 max-h-60 overflow-y-auto bg-slate-900 border border-slate-700 rounded-xl shadow-2xl custom-scrollbar animate-fade-in">
+        <div className="absolute z-[100] w-full mt-2 max-h-60 overflow-y-auto bg-slate-900/95 backdrop-blur-xl border border-slate-700 rounded-xl shadow-2xl custom-scrollbar animate-fade-in">
           {options.map((opt, i) => (
             <button 
-              key={i} 
+              key={`${opt}-${i}`} 
               type="button" 
               disabled={opt.startsWith('---')} 
-              className={`w-full text-left px-4 py-3 text-sm transition-all ${opt.startsWith('---') ? 'bg-slate-950 text-slate-600 font-bold border-b border-slate-800 cursor-default' : 'hover:bg-yellow-500/10 hover:text-yellow-500 text-slate-400'}`} 
+              className={`w-full text-left px-4 py-3 text-sm transition-all ${opt.startsWith('---') ? 'bg-slate-950/80 text-slate-600 font-bold border-b border-slate-800 cursor-default' : 'hover:bg-yellow-500/10 hover:text-yellow-500 text-slate-400'}`} 
               onClick={() => { if (!opt.startsWith('---')) { onSelect(opt); setIsOpen(false); } }}
             >
               {opt}
@@ -295,12 +311,15 @@ export default function App() {
   const [toast, setToast] = useState({ message: '', visible: false });
   const [history, setHistory] = useState<SavedScript[]>([]);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
+  const [newProjectIdea, setNewProjectIdea] = useState('');
   const [deleteConfirmationId, setDeleteConfirmationId] = useState<string | null>(null);
   const [user, setUser] = useState<any>(null);
   const [authMode, setAuthMode] = useState<'signin' | 'signup' | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isAuthLoading, setIsAuthLoading] = useState(false);
+  const [currentScriptId, setCurrentScriptId] = useState<string | null>(null);
   const [formData, setFormData] = useState<ScriptRequest>(INITIAL_FORM_DATA);
 
   useEffect(() => {
@@ -333,6 +352,61 @@ export default function App() {
       }
     }
   }, [user]);
+
+  const showToast = (msg: string) => {
+    setToast({ message: msg, visible: true });
+    setTimeout(() => setToast(prev => ({ ...prev, visible: false })), 2000);
+  };
+
+  const safeSaveToLocalStorage = (key: string, data: SavedScript[]) => {
+    let currentData = [...data];
+    let success = false;
+    let attempts = 0;
+    const maxAttempts = 20;
+
+    while (!success && attempts < maxAttempts) {
+      try {
+        localStorage.setItem(key, JSON.stringify(currentData));
+        success = true;
+      } catch (e) {
+        attempts++;
+        if (e instanceof DOMException && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED')) {
+          console.warn(`Local storage quota exceeded (attempt ${attempts}). Clearing old data...`);
+          
+          let imageRemoved = false;
+          for (let i = currentData.length - 1; i >= 0; i--) {
+            const hasImages = currentData[i].scenes.some(s => s.imageUrl);
+            if (hasImages) {
+              currentData[i] = {
+                ...currentData[i],
+                scenes: currentData[i].scenes.map(s => ({ ...s, imageUrl: undefined }))
+              };
+              imageRemoved = true;
+              break; 
+            }
+          }
+
+          if (!imageRemoved) {
+            if (currentData.length > 1) {
+              currentData.pop();
+            } else {
+              break;
+            }
+          }
+        } else {
+          console.error("Failed to save to local storage:", e);
+          break;
+        }
+      }
+    }
+
+    if (!success) {
+      showToast("儲存空間已滿，請登入以同步至雲端");
+    } else if (attempts > 0) {
+      setHistory(currentData);
+      showToast("已自動清理舊資料以釋放空間");
+    }
+  };
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -388,7 +462,7 @@ export default function App() {
       if (data) {
         setHistory(data);
         // Sync to localStorage
-        localStorage.setItem('script_history', JSON.stringify(data));
+        safeSaveToLocalStorage('script_history', data);
       }
     } catch (e) {
       console.error("Failed to load history from Supabase:", e);
@@ -407,7 +481,7 @@ export default function App() {
     // Always save to localStorage
     const updatedHistory = [newEntry, ...history];
     setHistory(updatedHistory);
-    localStorage.setItem('script_history', JSON.stringify(updatedHistory));
+    safeSaveToLocalStorage('script_history', updatedHistory);
 
     if (!supabase || !user) return;
 
@@ -428,6 +502,85 @@ export default function App() {
     }
   };
 
+  const handleSaveAll = async () => {
+    if (scenes.length === 0 && !formData.outline) {
+      showToast("沒有可儲存的內容");
+      return;
+    }
+
+    const scriptTitle = formData.outline.substring(0, 30) + (formData.outline.length > 30 ? '...' : '');
+    
+    if (currentScriptId) {
+      // Update existing script
+      const updatedHistory = history.map(item => {
+        if (item.id === currentScriptId) {
+          return {
+            ...item,
+            title: scriptTitle || item.title,
+            form_data: formData,
+            scenes: scenes
+          };
+        }
+        return item;
+      });
+      
+      setHistory(updatedHistory);
+      safeSaveToLocalStorage('script_history', updatedHistory);
+      
+      if (supabase && user) {
+        try {
+          const { error } = await supabase
+            .from('scripts')
+            .update({
+              title: scriptTitle,
+              form_data: formData,
+              scenes: scenes
+            })
+            .eq('id', currentScriptId);
+          
+          if (error) throw error;
+        } catch (e) {
+          console.error("Failed to update script in Supabase:", e);
+        }
+      }
+      showToast("已儲存所有變更");
+    } else {
+      // Create new script
+      const newId = crypto.randomUUID();
+      const newEntry: SavedScript = {
+        id: newId,
+        created_at: new Date().toISOString(),
+        title: scriptTitle || "未命名專案",
+        form_data: formData,
+        scenes: scenes
+      };
+
+      const updatedHistory = [newEntry, ...history];
+      setHistory(updatedHistory);
+      safeSaveToLocalStorage('script_history', updatedHistory);
+      setCurrentScriptId(newId);
+
+      if (supabase && user) {
+        try {
+          const { error } = await supabase
+            .from('scripts')
+            .insert([{
+              id: newEntry.id,
+              user_id: user.id,
+              title: newEntry.title,
+              form_data: newEntry.form_data,
+              scenes: newEntry.scenes
+            }]);
+          
+          if (error) throw error;
+        } catch (e) {
+          console.error("Failed to save new script to Supabase:", e);
+        }
+      }
+      showToast("已儲存為新專案");
+    }
+  };
+
   const handleDeleteScript = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
     setDeleteConfirmationId(id);
@@ -439,7 +592,7 @@ export default function App() {
     
     const updatedHistory = history.filter(item => item.id !== id);
     setHistory(updatedHistory);
-    localStorage.setItem('script_history', JSON.stringify(updatedHistory));
+    safeSaveToLocalStorage('script_history', updatedHistory);
 
     if (supabase && user) {
       try {
@@ -463,7 +616,13 @@ export default function App() {
 
   const loadSavedScript = (saved: SavedScript) => {
     setFormData(saved.form_data);
-    setScenes(saved.scenes);
+    setCurrentScriptId(saved.id);
+    // Ensure all scenes have IDs (for backward compatibility)
+    const scenesWithIds = saved.scenes.map(s => ({
+      ...s,
+      id: s.id || crypto.randomUUID()
+    }));
+    setScenes(scenesWithIds);
     setStep(2);
     setIsHistoryOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -471,20 +630,26 @@ export default function App() {
   };
 
   const handleNewProject = () => {
-    if (scenes.length > 0 && !confirm("確定要開始新專案嗎？目前的進度將會遺失（除非已儲存）。")) {
-      return;
+    if (scenes.length > 0) {
+      setIsNewProjectModalOpen(true);
+    } else {
+      setIsNewProjectModalOpen(true);
     }
-    setFormData(INITIAL_FORM_DATA);
+  };
+
+  const confirmNewProject = () => {
+    setFormData({
+      ...INITIAL_FORM_DATA,
+      outline: newProjectIdea
+    });
     setScenes([]);
+    setCurrentScriptId(null);
     setStep(1);
+    setIsNewProjectModalOpen(false);
+    setNewProjectIdea('');
     setIsHistoryOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     showToast("已開啟新專案");
-  };
-
-  const showToast = (msg: string) => {
-    setToast({ message: msg, visible: true });
-    setTimeout(() => setToast(prev => ({ ...prev, visible: false })), 2000);
   };
 
   const handleRefine = async () => {
@@ -514,10 +679,14 @@ export default function App() {
     setIsLoading(true);
     try {
       const result = await generateScript(formData);
-      setScenes(result);
+      const scenesWithIds = result.map(s => ({
+        ...s,
+        id: crypto.randomUUID()
+      }));
+      setScenes(scenesWithIds);
       setStep(2);
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      await saveScriptToSupabase(result);
+      await saveScriptToSupabase(scenesWithIds);
     } catch (e) {
       alert("生成腳本失敗，請確認 API 狀態。");
     } finally {
@@ -776,6 +945,7 @@ export default function App() {
         onExportPDF={exportPDF}
         onOpenHistory={() => setIsHistoryOpen(true)}
         onNewProject={handleNewProject}
+        onSaveAll={handleSaveAll}
         user={user}
         onSignIn={() => setAuthMode('signin')}
         onSignOut={handleSignOut}
@@ -920,6 +1090,60 @@ export default function App() {
           </>
         )}
 
+        {isNewProjectModalOpen && (
+          <div className="fixed inset-0 z-[300] flex items-center justify-center p-4">
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsNewProjectModalOpen(false)}
+              className="absolute inset-0 bg-black/80 backdrop-blur-md"
+            />
+            <motion.div 
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              className="relative w-full max-w-lg bg-slate-900 border border-slate-800 rounded-[2.5rem] p-8 md:p-10 shadow-2xl space-y-8"
+            >
+              <div className="text-center space-y-2">
+                <h3 className="text-2xl font-black text-white tracking-tighter uppercase">開始新專案</h3>
+                <p className="text-slate-500 text-xs font-bold uppercase tracking-widest">請輸入您的初步構想或主題</p>
+              </div>
+              
+              <div className="space-y-4">
+                <textarea
+                  autoFocus
+                  placeholder="例如：一個關於未來台北的賽博龐克愛情故事..."
+                  className="w-full h-40 bg-slate-950 border border-slate-800 rounded-2xl px-6 py-4 text-slate-200 outline-none focus:border-yellow-500/50 transition-all resize-none"
+                  value={newProjectIdea}
+                  onChange={(e) => setNewProjectIdea(e.target.value)}
+                />
+                {scenes.length > 0 && (
+                  <p className="text-red-500/60 text-[10px] font-bold uppercase tracking-widest text-center">
+                    <i className="fas fa-exclamation-triangle mr-1"></i> 注意：目前的進度將會遺失
+                  </p>
+                )}
+              </div>
+
+              <div className="flex gap-4">
+                <button 
+                  onClick={() => setIsNewProjectModalOpen(false)}
+                  className="flex-1 py-4 bg-slate-800 text-slate-300 font-black rounded-2xl text-[11px] uppercase tracking-widest hover:bg-slate-700 transition-all"
+                >
+                  取消
+                </button>
+                <button 
+                  onClick={confirmNewProject}
+                  disabled={!newProjectIdea.trim()}
+                  className="flex-1 py-4 bg-yellow-500 text-slate-950 font-black rounded-2xl text-[11px] uppercase tracking-widest shadow-lg shadow-yellow-500/20 hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-30"
+                >
+                  建立專案
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+
         {deleteConfirmationId && (
           <div className="fixed inset-0 z-[300] flex items-center justify-center p-4">
             <motion.div 
@@ -966,6 +1190,16 @@ export default function App() {
       <main className="container mx-auto px-4 py-10 max-w-6xl">
         {step === 1 ? (
           <div className="animate-fade-in space-y-10">
+            {/* Hero Header */}
+            <div className="text-center space-y-6 py-8">
+              <h1 className="text-4xl md:text-6xl font-black text-white tracking-tight leading-tight">
+                使用 <span className="text-yellow-500">導演我最行</span> 打造下一部大作
+              </h1>
+              <p className="text-slate-400 text-base md:text-lg max-w-3xl mx-auto font-medium leading-relaxed opacity-80">
+                專業級影片製作輔助系統。只需輸入核心創意，AI 將為您規劃從劇本分鏡到 Kling AI 提示詞的所有專業細節。
+              </p>
+            </div>
+
             {/* 輸入區域 */}
             <section className="bg-slate-900/40 backdrop-blur-2xl p-8 md:p-12 rounded-[2.5rem] border border-slate-800 shadow-2xl space-y-10 relative overflow-hidden group">
               <div className="absolute top-0 right-0 w-64 h-64 bg-yellow-500/5 blur-[100px] -z-10 group-hover:bg-yellow-500/10 transition-colors duration-700"></div>
@@ -991,7 +1225,7 @@ export default function App() {
                 <textarea
                   required
                   placeholder="例如：一個關於未來台北的賽博龐克愛情故事，主角是一位修理老舊機器人的工程師..."
-                  className="w-full h-36 bg-slate-950/60 border border-slate-800 rounded-3xl px-6 py-5 text-slate-200 text-base leading-relaxed outline-none focus:ring-1 focus:ring-yellow-500/50 focus:border-yellow-500/30 shadow-inner transition-all placeholder:text-slate-700"
+                  className="w-full h-36 bg-slate-900/80 border border-slate-700 rounded-3xl px-6 py-5 text-slate-200 text-base leading-relaxed outline-none focus:ring-1 focus:ring-yellow-500/50 focus:border-yellow-500/30 shadow-inner transition-all placeholder:text-slate-700 hover:border-slate-600"
                   value={formData.outline}
                   onChange={(e) => setFormData({ ...formData, outline: e.target.value })}
                 />
@@ -1022,7 +1256,7 @@ export default function App() {
                           key={f} 
                           type="button" 
                           onClick={() => handleToggleFeature(f)} 
-                          className={`px-4 py-2 rounded-full text-[10px] font-black border transition-all duration-300 ${formData.features.includes(f) ? 'bg-yellow-500 text-slate-950 border-yellow-400 shadow-lg shadow-yellow-500/20' : 'bg-slate-900/60 text-slate-500 border-slate-800 hover:border-slate-600'}`}
+                          className={`px-4 py-2 rounded-full text-[10px] font-black border transition-all duration-300 ${formData.features.includes(f) ? 'bg-yellow-500 text-slate-950 border-yellow-400 shadow-lg shadow-yellow-500/20' : 'bg-slate-900/80 text-slate-500 border-slate-800 hover:border-slate-600'}`}
                         >
                           {f}
                         </button>
@@ -1036,14 +1270,24 @@ export default function App() {
                   <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-[0.2em] mb-4">製作規格</h4>
                   
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black text-slate-600 uppercase tracking-widest flex items-center gap-2">鏡頭數量</label>
+                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-2">鏡頭數量</label>
                     <input type="number" min="1" max="30" className="w-full bg-slate-900/80 border border-slate-700 rounded-xl px-4 py-3 text-slate-200 outline-none focus:ring-1 focus:ring-yellow-500/50" value={formData.sceneCount} onChange={(e) => setFormData({ ...formData, sceneCount: e.target.value })} />
                   </div>
                   
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black text-slate-600 uppercase tracking-widest flex items-center gap-2">預計總時長 (秒)</label>
-                    <input type="number" min="1" className="w-full bg-slate-900/80 border border-slate-700 rounded-xl px-4 py-3 text-slate-200 outline-none focus:ring-1 focus:ring-yellow-500/50" value={formData.duration} onChange={(e) => setFormData({ ...formData, duration: e.target.value })} />
+                    <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-2">預計總時長 (秒)</label>
+                    <input type="number" min="1" className="w-full bg-slate-900/80 border border-slate-700 rounded-xl px-4 py-3 text-slate-200 outline-none focus:ring-1 focus:ring-yellow-500/50 hover:border-slate-600 transition-colors" value={formData.duration} onChange={(e) => setFormData({ ...formData, duration: e.target.value })} />
                   </div>
+
+                  <SuggestionDropdown 
+                    label="分鏡預覽風格" 
+                    value={SKETCH_STYLES.find(s => s.prompt === formData.sketchStyle)?.label || ''} 
+                    options={SKETCH_STYLES.map(s => s.label)} 
+                    onSelect={(label) => {
+                      const style = SKETCH_STYLES.find(s => s.label === label);
+                      if (style) setFormData({ ...formData, sketchStyle: style.prompt });
+                    }} 
+                  />
 
                   <SuggestionDropdown label="訴求對象" value={formData.targetAudience} options={AUDIENCES} onSelect={(v) => setFormData({...formData, targetAudience: v})} />
                 </div>
@@ -1063,10 +1307,13 @@ export default function App() {
           <div className="animate-fade-in space-y-10">
             {/* 控制項 */}
             <div className="flex flex-col md:flex-row justify-between items-center no-print gap-6 bg-slate-900/40 backdrop-blur-xl p-6 rounded-[2rem] border border-slate-800 shadow-xl">
-               <div className="space-y-1">
-                 <h2 className="text-xl font-black text-white tracking-tighter uppercase">分鏡 <span className="text-yellow-500">腳本</span></h2>
-                 <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest">風格：{formData.directorStyle.split('：')[0]}</p>
-               </div>
+                <div className="space-y-1">
+                  <h2 className="text-xl font-black text-white tracking-tighter uppercase">分鏡 <span className="text-yellow-500">腳本</span></h2>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1">
+                    <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest">導演風格：{formData.directorStyle.split('：')[0]}</p>
+                    <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest">分鏡風格：{SKETCH_STYLES.find(s => s.prompt === formData.sketchStyle)?.label || '自定義'}</p>
+                  </div>
+                </div>
                <div className="flex items-center gap-3">
                  <button 
                    onClick={() => setStep(1)} 
@@ -1077,6 +1324,7 @@ export default function App() {
                  <button 
                    onClick={() => {
                      const newScene: Scene = {
+                       id: crypto.randomUUID(),
                        sceneNumber: scenes.length + 1,
                        cameraDirection: '新鏡頭指令...',
                        voiceover: '新旁白內容...',
@@ -1099,7 +1347,7 @@ export default function App() {
             {/* 腳本列表 */}
             <div className="space-y-6">
               {scenes.map((s, i) => (
-                <div key={i} className="bg-slate-900/40 backdrop-blur-xl border border-slate-800 rounded-[2rem] overflow-hidden shadow-2xl transition-all hover:border-slate-700 group scene-card">
+                <div key={s.id} className="bg-slate-900/40 backdrop-blur-xl border border-slate-800 rounded-[2rem] overflow-hidden shadow-2xl transition-all hover:border-slate-700 group scene-card">
                   <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[320px]">
                     <div className="lg:col-span-5 relative bg-slate-950 flex items-center justify-center border-r border-slate-800 scene-image-container">
                       {s.imageUrl ? (

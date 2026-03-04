@@ -1,4 +1,5 @@
 export interface Scene {
+  id: string;
   structure: string;
   sceneNumber: number;
   imagePrompt: string;

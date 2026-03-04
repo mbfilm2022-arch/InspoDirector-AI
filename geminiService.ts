@@ -44,6 +44,7 @@ export const generateScript = async (params: ScriptRequest): Promise<Scene[]> =>
     敘事結構: ${params.structureType}
     調性: ${params.tone}
     受眾: ${params.targetAudience}
+    分鏡預覽風格: ${params.sketchStyle}
     專業選項: ${params.features.join(", ")}
     鏡頭數: ${params.sceneCount}
     總時長: ${params.duration}秒
@@ -51,7 +52,8 @@ export const generateScript = async (params: ScriptRequest): Promise<Scene[]> =>
     ### 指令規範
     1. 鏡頭語言必須符合導演美學（例如：李安的內斂情感、魏斯·安德森的對稱、大衛芬奇的冷冽）。
     2. 為每一幕生成專為 KLING AI 優化的影像提示詞 (英文)。格式：[Subject & Details] + [Action/Physics] + [Environment/Lighting] + [Camera Movement] + [Quality Tags]。
-    3. 生成一個 "visualConsistencyTag" 描述整體的視覺一致性特徵（光影、色彩、角色外貌）。
+    3. 影像提示詞必須融入「分鏡預覽風格」的視覺特徵。
+    4. 生成一個 "visualConsistencyTag" 描述整體的視覺一致性特徵（光影、色彩、角色外貌）。
 
     請輸出 JSON 陣列。
   `;
