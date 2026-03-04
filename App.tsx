@@ -1,9 +1,12 @@
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Scene, ScriptRequest } from './types';
-import { generateScript, generateSceneSketch, refineOutline } from './geminiService';
-import { Document, Packer, Paragraph, Table, TableRow, TableCell, TextRun, AlignmentType, WidthType, ImageRun, BorderStyle, VerticalAlign } from 'docx';
-import saveAs from 'file-saver';
+import { Scene, ScriptRequest, SavedScript } from './types';
+import { generateScript, generateSceneSketch, refineOutline, refineCameraDirection, refineVoiceover, regenerateKlingPrompt } from './geminiService';
+import { Document, Packer, Paragraph, Table, TableRow, TableCell, TextRun, AlignmentType, WidthType, ImageRun, VerticalAlign } from 'docx';
+import { saveAs } from 'file-saver';
+import { supabase } from './supabaseClient';
+import { motion, AnimatePresence } from 'motion/react';
+import RichTextEditor from './src/components/RichTextEditor';
 
 // --- 專業影像資料庫 ---
 const DIRECTORS = [
@@ -93,52 +96,139 @@ const SKETCH_STYLES = [
 
 // --- 工具組件 ---
 
+const INITIAL_FORM_DATA: ScriptRequest = {
+  outline: '',
+  refinedOutline: '',
+  style: VISUAL_STYLES[1],
+  directorStyle: DIRECTORS[1],
+  duration: '60',
+  sceneCount: '6',
+  structureType: STRUCTURES[1],
+  tone: TONES[0],
+  targetAudience: AUDIENCES[3],
+  sketchStyle: SKETCH_STYLES[0].prompt,
+  features: ['高潮點強調', '旁白主導']
+};
+
 const Header = ({ 
   showExport, 
   onExportWord, 
-  onExportPDF 
+  onExportPDF,
+  onOpenHistory,
+  onNewProject,
+  user,
+  onSignIn,
+  onSignOut,
+  currentStep,
+  setStep,
 }: { 
   showExport: boolean; 
   onExportWord: () => void; 
   onExportPDF: () => void;
+  onOpenHistory: () => void;
+  onNewProject: () => void;
+  user: any;
+  onSignIn: () => void;
+  onSignOut: () => void;
+  currentStep: number;
+  setStep: (step: number) => void;
 }) => (
   <header className="sticky top-0 z-50 w-full border-b border-slate-800 bg-slate-950/90 backdrop-blur-xl no-print">
-    <div className="container mx-auto px-4 h-20 flex items-center justify-between">
+    <div className="container mx-auto px-4 h-16 md:h-20 flex items-center justify-between">
+      {/* Left: Brand */}
       <div className="flex items-center gap-3">
-        <div className="w-10 h-10 bg-gradient-to-br from-yellow-400 to-orange-600 rounded-xl flex items-center justify-center shadow-lg shadow-yellow-500/20">
-          <i className="fas fa-clapperboard text-slate-900 text-xl"></i>
+        <div className="w-9 h-9 md:w-10 md:h-10 bg-gradient-to-br from-yellow-400 to-orange-600 rounded-xl flex items-center justify-center shadow-lg shadow-yellow-500/20 shrink-0">
+          <i className="fas fa-clapperboard text-slate-900 text-lg md:text-xl"></i>
         </div>
-        <div>
-          <h1 className="text-xl font-black text-white tracking-tighter uppercase">導演我最行 加強版 App <span className="text-yellow-500">(InspoDirector AI)</span></h1>
-          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">導演我最行 · 專業分鏡系統</p>
+        <div className="cursor-pointer hidden sm:block" onClick={() => setStep(1)}>
+          <h1 className="text-base md:text-lg font-black text-white tracking-tighter uppercase leading-none">
+            導演我最行 <span className="text-yellow-500">AI</span>
+          </h1>
+          <p className="text-[8px] md:text-[10px] font-bold text-slate-500 uppercase tracking-widest mt-0.5">電影級工作流</p>
         </div>
       </div>
-      
-      <div className="flex items-center gap-4">
-        {showExport ? (
-          <div className="flex items-center gap-2 bg-slate-900/80 p-1.5 rounded-2xl border border-slate-700 shadow-inner">
-            <button 
-              onClick={onExportPDF}
-              className="group flex items-center gap-2 px-5 py-2.5 hover:bg-red-500/20 text-slate-300 hover:text-red-400 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all"
-              title="導出為 PDF (列印模式)"
-            >
-              <i className="fas fa-file-pdf text-red-500 group-hover:scale-110 transition-transform"></i>
-              <span className="hidden sm:inline">Export PDF</span>
+
+      {/* Center: Navigation Toggle */}
+      <div className="flex bg-slate-900/80 p-1 rounded-xl border border-slate-800 shadow-inner">
+        <button 
+          onClick={() => setStep(1)}
+          className={`px-4 md:px-8 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${currentStep === 1 ? 'bg-yellow-500 text-slate-950 shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}
+        >
+          <i className="fas fa-pen-nib"></i>
+          <span className="hidden md:inline">編輯器</span>
+        </button>
+        <button 
+          onClick={() => setStep(2)}
+          className={`px-4 md:px-8 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${currentStep === 2 ? 'bg-yellow-500 text-slate-950 shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}
+        >
+          <i className="fas fa-eye"></i>
+          <span className="hidden md:inline">分鏡腳本</span>
+        </button>
+      </div>
+
+      {/* Right: Actions */}
+      <div className="flex items-center gap-2 md:gap-4">
+        {/* New Project */}
+        <button 
+          onClick={onNewProject}
+          className="h-9 md:h-10 px-3 md:px-4 bg-yellow-500/10 border border-yellow-500/20 text-yellow-500 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-yellow-500 hover:text-slate-950 transition-all flex items-center gap-2"
+          title="新專案"
+        >
+          <i className="fas fa-plus"></i>
+          <span className="hidden sm:inline">新專案</span>
+        </button>
+
+        {/* History */}
+        <button 
+          onClick={onOpenHistory}
+          className="w-9 h-9 md:w-10 md:h-10 flex items-center justify-center bg-slate-900/80 hover:bg-slate-800 text-slate-400 hover:text-yellow-500 rounded-xl border border-slate-800 transition-all"
+          title="歷史紀錄"
+        >
+          <i className="fas fa-history text-sm md:text-base"></i>
+        </button>
+
+        {/* Export Dropdown */}
+        {showExport && (
+          <div className="relative group">
+            <button className="h-9 md:h-10 px-3 md:px-4 bg-slate-900/80 border border-slate-800 text-slate-300 rounded-xl text-[10px] font-black uppercase tracking-widest hover:border-yellow-500/50 transition-all flex items-center gap-2">
+              <i className="fas fa-download text-yellow-500"></i>
+              <span className="hidden sm:inline">匯出</span>
+              <i className="fas fa-chevron-down text-[8px] opacity-50"></i>
             </button>
-            <div className="w-px h-5 bg-slate-700"></div>
-            <button 
-              onClick={onExportWord}
-              className="group flex items-center gap-2 px-5 py-2.5 hover:bg-blue-500/20 text-slate-300 hover:text-blue-400 rounded-xl text-[11px] font-black uppercase tracking-widest transition-all"
-              title="導出為 Word (包含圖片)"
-            >
-              <i className="fas fa-file-word text-blue-500 group-hover:scale-110 transition-transform"></i>
-              <span className="hidden sm:inline">Export Word</span>
-            </button>
+            <div className="absolute right-0 mt-2 w-48 bg-slate-900 border border-slate-800 rounded-xl shadow-2xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-50 overflow-hidden">
+              <button 
+                onClick={onExportPDF}
+                className="w-full px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest text-slate-400 hover:bg-yellow-500/10 hover:text-yellow-500 flex items-center gap-3 border-b border-slate-800"
+              >
+                <i className="fas fa-file-pdf text-red-500"></i> 匯出 PDF
+              </button>
+              <button 
+                onClick={onExportWord}
+                className="w-full px-4 py-3 text-left text-[10px] font-bold uppercase tracking-widest text-slate-400 hover:bg-yellow-500/10 hover:text-yellow-500 flex items-center gap-3"
+              >
+                <i className="fas fa-file-word text-blue-500"></i> 匯出 Word
+              </button>
+            </div>
           </div>
+        )}
+
+        {/* User */}
+        <div className="h-6 w-px bg-slate-800 mx-1 hidden sm:block"></div>
+        {user ? (
+          <button 
+            onClick={onSignOut}
+            className="w-9 h-9 md:w-10 md:h-10 flex items-center justify-center bg-slate-900/80 hover:bg-red-500/20 text-slate-500 hover:text-red-400 rounded-xl border border-slate-800 transition-all"
+            title={user.email}
+          >
+            <i className="fas fa-sign-out-alt text-sm md:text-base"></i>
+          </button>
         ) : (
-          <div className="hidden md:flex items-center gap-3 px-4 py-2 bg-slate-900/50 border border-slate-700 rounded-full text-[10px] font-bold text-slate-400">
-             <i className="fas fa-bolt text-yellow-500 animate-pulse"></i> Gemini 3 Pro Engine
-          </div>
+          <button 
+            onClick={onSignIn}
+            className="px-3 md:px-5 h-9 md:h-10 bg-yellow-500 text-slate-950 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-yellow-500/20 hover:brightness-110 transition-all"
+          >
+            登入
+          </button>
         )}
       </div>
     </div>
@@ -203,19 +293,194 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [isRefining, setIsRefining] = useState(false);
   const [toast, setToast] = useState({ message: '', visible: false });
-  const [formData, setFormData] = useState<ScriptRequest>({
-    outline: '',
-    refinedOutline: '',
-    style: VISUAL_STYLES[1],
-    directorStyle: DIRECTORS[1],
-    duration: '60',
-    sceneCount: '6',
-    structureType: STRUCTURES[1],
-    tone: TONES[0],
-    targetAudience: AUDIENCES[3],
-    sketchStyle: SKETCH_STYLES[0].prompt,
-    features: ['高潮點強調', '旁白主導']
-  });
+  const [history, setHistory] = useState<SavedScript[]>([]);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [deleteConfirmationId, setDeleteConfirmationId] = useState<string | null>(null);
+  const [user, setUser] = useState<any>(null);
+  const [authMode, setAuthMode] = useState<'signin' | 'signup' | null>(null);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [isAuthLoading, setIsAuthLoading] = useState(false);
+  const [formData, setFormData] = useState<ScriptRequest>(INITIAL_FORM_DATA);
+
+  useEffect(() => {
+    if (supabase) {
+      supabase.auth.getSession().then(({ data: { session } }) => {
+        setUser(session?.user ?? null);
+      });
+
+      const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+        setUser(session?.user ?? null);
+      });
+
+      return () => subscription.unsubscribe();
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user) {
+      loadHistory();
+    } else {
+      setHistory([]);
+      // Load from local storage if not logged in
+      const localData = localStorage.getItem('script_history');
+      if (localData) {
+        try {
+          setHistory(JSON.parse(localData));
+        } catch (e) {
+          console.error("Failed to parse local history:", e);
+        }
+      }
+    }
+  }, [user]);
+
+  const handleAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase) return;
+    setIsAuthLoading(true);
+    try {
+      const { error } = authMode === 'signin' 
+        ? await supabase.auth.signInWithPassword({ email, password })
+        : await supabase.auth.signUp({ email, password });
+      
+      if (error) throw error;
+      setAuthMode(null);
+      setEmail('');
+      setPassword('');
+      showToast(authMode === 'signin' ? "登入成功" : "註冊成功，請檢查信箱驗證");
+    } catch (e: any) {
+      alert(e.message);
+    } finally {
+      setIsAuthLoading(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    showToast("已登出");
+  };
+
+  const loadHistory = async () => {
+    // Load from localStorage first as a quick cache/fallback
+    const localData = localStorage.getItem('script_history');
+    if (localData) {
+      try {
+        setHistory(JSON.parse(localData));
+      } catch (e) {
+        console.error("Failed to parse local history:", e);
+      }
+    }
+
+    if (!supabase || !user) {
+      console.warn("Supabase not configured or user not logged in. Using local storage only.");
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from('scripts')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false });
+      
+      if (error) throw error;
+      if (data) {
+        setHistory(data);
+        // Sync to localStorage
+        localStorage.setItem('script_history', JSON.stringify(data));
+      }
+    } catch (e) {
+      console.error("Failed to load history from Supabase:", e);
+    }
+  };
+
+  const saveScriptToSupabase = async (newScenes: Scene[]) => {
+    const newEntry: SavedScript = {
+      id: crypto.randomUUID(),
+      created_at: new Date().toISOString(),
+      title: formData.outline.substring(0, 30) + (formData.outline.length > 30 ? '...' : ''),
+      form_data: formData,
+      scenes: newScenes
+    };
+
+    // Always save to localStorage
+    const updatedHistory = [newEntry, ...history];
+    setHistory(updatedHistory);
+    localStorage.setItem('script_history', JSON.stringify(updatedHistory));
+
+    if (!supabase || !user) return;
+
+    try {
+      const { error } = await supabase
+        .from('scripts')
+        .insert([{
+          id: newEntry.id,
+          user_id: user.id,
+          title: newEntry.title,
+          form_data: newEntry.form_data,
+          scenes: newEntry.scenes
+        }]);
+      
+      if (error) throw error;
+    } catch (e) {
+      console.error("Failed to save script to Supabase:", e);
+    }
+  };
+
+  const handleDeleteScript = async (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    setDeleteConfirmationId(id);
+  };
+
+  const executeDelete = async () => {
+    if (!deleteConfirmationId) return;
+    const id = deleteConfirmationId;
+    
+    const updatedHistory = history.filter(item => item.id !== id);
+    setHistory(updatedHistory);
+    localStorage.setItem('script_history', JSON.stringify(updatedHistory));
+
+    if (supabase && user) {
+      try {
+        const { error } = await supabase
+          .from('scripts')
+          .delete()
+          .eq('id', id)
+          .eq('user_id', user.id);
+        
+        if (error) throw error;
+        showToast("腳本已刪除");
+      } catch (e) {
+        console.error("Failed to delete script from Supabase:", e);
+        showToast("刪除失敗");
+      }
+    } else {
+      showToast("腳本已刪除");
+    }
+    setDeleteConfirmationId(null);
+  };
+
+  const loadSavedScript = (saved: SavedScript) => {
+    setFormData(saved.form_data);
+    setScenes(saved.scenes);
+    setStep(2);
+    setIsHistoryOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    showToast("已載入歷史腳本");
+  };
+
+  const handleNewProject = () => {
+    if (scenes.length > 0 && !confirm("確定要開始新專案嗎？目前的進度將會遺失（除非已儲存）。")) {
+      return;
+    }
+    setFormData(INITIAL_FORM_DATA);
+    setScenes([]);
+    setStep(1);
+    setIsHistoryOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    showToast("已開啟新專案");
+  };
 
   const showToast = (msg: string) => {
     setToast({ message: msg, visible: true });
@@ -252,6 +517,7 @@ export default function App() {
       setScenes(result);
       setStep(2);
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      await saveScriptToSupabase(result);
     } catch (e) {
       alert("生成腳本失敗，請確認 API 狀態。");
     } finally {
@@ -283,6 +549,69 @@ export default function App() {
     }
   };
 
+  const handleRefineCamera = async (idx: number) => {
+    if (scenes[idx].isOptimizingCamera) return;
+    const next = [...scenes];
+    next[idx].isOptimizingCamera = true;
+    setScenes(next);
+
+    try {
+      const refined = await refineCameraDirection(scenes[idx].cameraDirection, formData.directorStyle);
+      const updated = [...scenes];
+      updated[idx].cameraDirection = refined;
+      updated[idx].isOptimizingCamera = false;
+      setScenes(updated);
+      showToast("鏡位指令優化成功");
+    } catch (e) {
+      const updated = [...scenes];
+      updated[idx].isOptimizingCamera = false;
+      setScenes(updated);
+      alert("優化失敗");
+    }
+  };
+
+  const handleRefineVO = async (idx: number) => {
+    if (scenes[idx].isOptimizingVO) return;
+    const next = [...scenes];
+    next[idx].isOptimizingVO = true;
+    setScenes(next);
+
+    try {
+      const refined = await refineVoiceover(scenes[idx].voiceover, formData.tone);
+      const updated = [...scenes];
+      updated[idx].voiceover = refined;
+      updated[idx].isOptimizingVO = false;
+      setScenes(updated);
+      showToast("旁白優化成功");
+    } catch (e) {
+      const updated = [...scenes];
+      updated[idx].isOptimizingVO = false;
+      setScenes(updated);
+      alert("優化失敗");
+    }
+  };
+
+  const handleUpdateKling = async (idx: number) => {
+    if (scenes[idx].isOptimizingKling) return;
+    const next = [...scenes];
+    next[idx].isOptimizingKling = true;
+    setScenes(next);
+
+    try {
+      const prompt = await regenerateKlingPrompt(scenes[idx].cameraDirection, scenes[idx].voiceover, formData.style);
+      const updated = [...scenes];
+      updated[idx].klingPrompt = prompt;
+      updated[idx].isOptimizingKling = false;
+      setScenes(updated);
+      showToast("Kling 提示詞已更新");
+    } catch (e) {
+      const updated = [...scenes];
+      updated[idx].isOptimizingKling = false;
+      setScenes(updated);
+      alert("更新失敗");
+    }
+  };
+
   const onUpdateScene = (idx: number, field: keyof Scene, val: any) => {
     const next = [...scenes];
     (next[idx] as any)[field] = val;
@@ -296,16 +625,30 @@ export default function App() {
     }, 500);
   };
 
+  const stripHtml = (html: string) => {
+    const tmp = document.createElement("DIV");
+    tmp.innerHTML = html;
+    return tmp.textContent || tmp.innerText || "";
+  };
+
   const exportDocx = async () => {
     try {
+      showToast("正在準備 Word 檔案...");
+      
       const dataUrlToBuffer = (dataUrl: string) => {
-        const base64 = dataUrl.split(',')[1];
-        const binaryString = atob(base64);
-        const bytes = new Uint8Array(binaryString.length);
-        for (let i = 0; i < binaryString.length; i++) {
-          bytes[i] = binaryString.charCodeAt(i);
+        try {
+          const base64 = dataUrl.split(',')[1];
+          if (!base64) return null;
+          const binaryString = atob(base64);
+          const bytes = new Uint8Array(binaryString.length);
+          for (let i = 0; i < binaryString.length; i++) {
+            bytes[i] = binaryString.charCodeAt(i);
+          }
+          return bytes;
+        } catch (err) {
+          console.error("Error converting image:", err);
+          return null;
         }
-        return bytes;
       };
 
       const tableRows = [
@@ -317,22 +660,23 @@ export default function App() {
             }),
             new TableCell({ 
                 shading: { fill: "f3f4f6" },
-                children: [new Paragraph({ children: [new TextRun({ text: "分鏡參考圖 (AI Sketch)", bold: true, color: "111827" })], alignment: AlignmentType.CENTER })] 
+                children: [new Paragraph({ children: [new TextRun({ text: "分鏡參考圖 (AI 草圖)", bold: true, color: "111827" })], alignment: AlignmentType.CENTER })] 
             }),
             new TableCell({ 
                 shading: { fill: "f3f4f6" },
-                children: [new Paragraph({ children: [new TextRun({ text: "內容詳情 (Script Details)", bold: true, color: "111827" })], alignment: AlignmentType.CENTER })] 
+                children: [new Paragraph({ children: [new TextRun({ text: "內容詳情 (劇本細節)", bold: true, color: "111827" })], alignment: AlignmentType.CENTER })] 
             }),
           ],
         }),
       ];
 
       for (const s of scenes) {
-        const imageCellContent = s.imageUrl ? [
+        const imageData = s.imageUrl ? dataUrlToBuffer(s.imageUrl) : null;
+        const imageCellContent = imageData ? [
           new Paragraph({
             children: [
               new ImageRun({
-                data: dataUrlToBuffer(s.imageUrl),
+                data: imageData,
                 transformation: { width: 300, height: 169 },
               } as any),
             ],
@@ -357,10 +701,10 @@ export default function App() {
               width: { size: 45, type: WidthType.PERCENTAGE }, 
               verticalAlign: VerticalAlign.CENTER,
               children: [
-                new Paragraph({ children: [new TextRun({ text: "鏡位指令 (Director Instructions):", bold: true, size: 20, color: "3b82f6" })], spacing: { after: 100 } }),
-                new Paragraph({ text: s.cameraDirection, spacing: { after: 200 } }),
-                new Paragraph({ children: [new TextRun({ text: "旁白 (Voiceover):", bold: true, size: 20, color: "f97316" })], spacing: { after: 100 } }),
-                new Paragraph({ children: [new TextRun({ text: s.voiceover || "(無台詞)", italics: true, color: "4b5563" })] }),
+                new Paragraph({ children: [new TextRun({ text: "鏡位指令 (導演指令):", bold: true, size: 20, color: "3b82f6" })], spacing: { after: 100 } }),
+                new Paragraph({ text: stripHtml(s.cameraDirection) || "", spacing: { after: 200 } }),
+                new Paragraph({ children: [new TextRun({ text: "旁白 (配音):", bold: true, size: 20, color: "f97316" })], spacing: { after: 100 } }),
+                new Paragraph({ children: [new TextRun({ text: stripHtml(s.voiceover) || "(無台詞)", italics: true, color: "4b5563" })] }),
                 new Paragraph({ children: [new TextRun({ text: `預計時長: ${s.estimatedDuration} 秒`, size: 16, color: "9ca3af" })], spacing: { before: 200 } }),
               ],
               margins: { top: 200, bottom: 200, left: 200, right: 200 }
@@ -378,7 +722,7 @@ export default function App() {
                 spacing: { after: 400 }
             }),
             new Paragraph({ 
-                children: [new TextRun({ text: "專業拍攝分鏡腳本 / Production Storyboard", bold: true, size: 24, color: "6b7280" })], 
+                children: [new TextRun({ text: "專業拍攝分鏡腳本", bold: true, size: 24, color: "6b7280" })], 
                 alignment: AlignmentType.CENTER,
                 spacing: { after: 600 }
             }),
@@ -419,7 +763,7 @@ export default function App() {
       saveAs(blob, `InspoDirector_Script_${Date.now()}.docx`);
       showToast("Word 導出成功");
     } catch (e) {
-      console.error(e);
+      console.error("Export Error:", e);
       alert("導出 Word 失敗，請確認是否所有分鏡圖已正確生成。");
     }
   };
@@ -430,8 +774,194 @@ export default function App() {
         showExport={step === 2} 
         onExportWord={exportDocx} 
         onExportPDF={exportPDF}
+        onOpenHistory={() => setIsHistoryOpen(true)}
+        onNewProject={handleNewProject}
+        user={user}
+        onSignIn={() => setAuthMode('signin')}
+        onSignOut={handleSignOut}
+        currentStep={step}
+        setStep={setStep}
       />
       <Toast message={toast.message} isVisible={toast.visible} />
+
+      <AnimatePresence>
+        {authMode && (
+          <>
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setAuthMode(null)}
+              className="fixed inset-0 bg-black/80 backdrop-blur-md z-[200] flex items-center justify-center p-4"
+            >
+              <motion.div 
+                initial={{ scale: 0.9, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.9, opacity: 0 }}
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-[2.5rem] p-8 md:p-10 shadow-2xl space-y-8"
+              >
+                <div className="text-center space-y-2">
+                  <h3 className="text-2xl font-black text-white tracking-tighter uppercase">
+                    {authMode === 'signin' ? '歡迎回來' : '加入工作室'}
+                  </h3>
+                  <p className="text-slate-500 text-xs font-bold uppercase tracking-widest">
+                    {authMode === 'signin' ? '登入以同步您的腳本' : '建立帳號以儲存您的作品'}
+                  </p>
+                </div>
+
+                <form onSubmit={handleAuth} className="space-y-6">
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-4">電子郵件地址</label>
+                      <input 
+                        type="email" 
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-2xl px-6 py-4 text-slate-200 outline-none focus:border-yellow-500/50 transition-all"
+                        placeholder="director@example.com"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-4">密碼</label>
+                      <input 
+                        type="password" 
+                        required
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-2xl px-6 py-4 text-slate-200 outline-none focus:border-yellow-500/50 transition-all"
+                        placeholder="••••••••"
+                      />
+                    </div>
+                  </div>
+
+                  <button 
+                    type="submit"
+                    disabled={isAuthLoading}
+                    className="w-full py-4 bg-yellow-500 text-slate-950 font-black rounded-2xl shadow-lg shadow-yellow-500/20 hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50"
+                  >
+                    {isAuthLoading ? <i className="fas fa-circle-notch animate-spin"></i> : (authMode === 'signin' ? '登入' : '註冊')}
+                  </button>
+                </form>
+
+                <div className="text-center pt-4">
+                  <button 
+                    onClick={() => setAuthMode(authMode === 'signin' ? 'signup' : 'signin')}
+                    className="text-[10px] font-black text-slate-500 hover:text-yellow-500 uppercase tracking-widest transition-colors"
+                  >
+                    {authMode === 'signin' ? "還沒有帳號？立即註冊" : "已經有帳號了？立即登入"}
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          </>
+        )}
+
+        {isHistoryOpen && (
+          <>
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsHistoryOpen(false)}
+              className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] no-print"
+            />
+            <motion.div 
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+              className="fixed right-0 top-0 h-full w-full max-w-md bg-slate-900 border-l border-slate-800 z-[101] shadow-2xl no-print flex flex-col"
+            >
+              <div className="p-6 border-b border-slate-800 flex justify-between items-center">
+                <h3 className="text-xl font-black text-white tracking-tighter uppercase">腳本 <span className="text-yellow-500">歷史紀錄</span></h3>
+                <button onClick={() => setIsHistoryOpen(false)} className="w-10 h-10 rounded-full hover:bg-slate-800 flex items-center justify-center transition-colors">
+                  <i className="fas fa-times"></i>
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar">
+                {history.length === 0 ? (
+                  <div className="text-center py-20 text-slate-600">
+                    <i className="fas fa-folder-open text-4xl mb-4 block opacity-20"></i>
+                    <p className="text-xs font-bold uppercase tracking-widest">尚無歷史紀錄</p>
+                  </div>
+                ) : (
+                  history.map((item) => (
+                    <div 
+                      key={item.id} 
+                      onClick={() => loadSavedScript(item)}
+                      className="p-4 bg-slate-950/50 border border-slate-800 rounded-2xl hover:border-yellow-500/50 transition-all cursor-pointer group"
+                    >
+                      <div className="flex justify-between items-start mb-2">
+                        <span className="text-[9px] font-black text-slate-500 uppercase tracking-widest">
+                          {new Date(item.created_at).toLocaleString()}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button 
+                            onClick={(e) => handleDeleteScript(e, item.id)}
+                            className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-700 hover:text-red-500 hover:bg-red-500/10 transition-all no-print"
+                            title="刪除腳本"
+                          >
+                            <i className="fas fa-trash-alt text-[10px]"></i>
+                          </button>
+                          <i className="fas fa-chevron-right text-[10px] text-slate-700 group-hover:text-yellow-500 transition-colors"></i>
+                        </div>
+                      </div>
+                      <h4 className="text-sm font-bold text-slate-200 mb-1 line-clamp-1">{item.title}</h4>
+                      <p className="text-[10px] text-slate-500 font-medium">
+                        {item.scenes.length} 鏡頭 · {item.form_data.directorStyle.split('：')[0]}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+            </motion.div>
+          </>
+        )}
+
+        {deleteConfirmationId && (
+          <div className="fixed inset-0 z-[300] flex items-center justify-center p-4">
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setDeleteConfirmationId(null)}
+              className="absolute inset-0 bg-black/80 backdrop-blur-md"
+            />
+            <motion.div 
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              className="relative w-full max-w-sm bg-slate-900 border border-slate-800 rounded-[2rem] p-8 shadow-2xl text-center space-y-6"
+            >
+              <div className="w-16 h-16 bg-red-500/10 text-red-500 rounded-full flex items-center justify-center mx-auto">
+                <i className="fas fa-exclamation-triangle text-2xl"></i>
+              </div>
+              <div className="space-y-2">
+                <h3 className="text-xl font-black text-white tracking-tighter uppercase">確認刪除腳本？</h3>
+                <p className="text-slate-500 text-xs font-bold uppercase tracking-widest leading-relaxed">
+                  此動作將永久移除該腳本，<br/>且無法復原。
+                </p>
+              </div>
+              <div className="flex gap-3">
+                <button 
+                  onClick={() => setDeleteConfirmationId(null)}
+                  className="flex-1 py-3 bg-slate-800 text-slate-300 font-black rounded-xl text-[10px] uppercase tracking-widest hover:bg-slate-700 transition-all"
+                >
+                  取消
+                </button>
+                <button 
+                  onClick={executeDelete}
+                  className="flex-1 py-3 bg-red-500 text-white font-black rounded-xl text-[10px] uppercase tracking-widest shadow-lg shadow-red-500/20 hover:brightness-110 transition-all"
+                >
+                  確認刪除
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
       
       <main className="container mx-auto px-4 py-10 max-w-6xl">
         {step === 1 ? (
@@ -468,51 +998,54 @@ export default function App() {
                 
                 {formData.refinedOutline && (
                   <div className="p-7 bg-slate-950/50 border border-yellow-500/10 rounded-3xl animate-fade-in relative group/ref">
-                    <div className="absolute top-4 right-4 text-[9px] font-black text-yellow-500/40 uppercase tracking-widest">AI Refined Outline</div>
+                    <div className="absolute top-4 right-4 text-[9px] font-black text-yellow-500/40 uppercase tracking-widest">AI 優化大綱</div>
                     <div className="text-slate-300 text-sm leading-relaxed whitespace-pre-wrap font-medium">{formData.refinedOutline}</div>
                   </div>
                 )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                <SuggestionDropdown label="導演視覺風格" value={formData.directorStyle} options={DIRECTORS} onSelect={(v) => setFormData({...formData, directorStyle: v})} />
-                <SuggestionDropdown label="影像色調風格" value={formData.style} options={VISUAL_STYLES} onSelect={(v) => setFormData({...formData, style: v})} />
-                <SuggestionDropdown label="影片結構模式" value={formData.structureType} options={STRUCTURES} onSelect={(v) => setFormData({...formData, structureType: v})} />
-                
-                <div className="space-y-2">
-                  <label className="text-xs font-black text-slate-500 uppercase tracking-widest flex items-center gap-2">
-                    <span className="w-1.5 h-1.5 bg-yellow-500 rounded-full"></span> 鏡頭數量
-                  </label>
-                  <input type="number" min="1" max="30" className="w-full bg-slate-900/80 border border-slate-700 rounded-xl px-4 py-3 text-slate-200 outline-none focus:ring-1 focus:ring-yellow-500/50" value={formData.sceneCount} onChange={(e) => setFormData({ ...formData, sceneCount: e.target.value })} />
-                </div>
-                
-                <div className="space-y-2">
-                  <label className="text-xs font-black text-slate-500 uppercase tracking-widest flex items-center gap-2">
-                    <span className="w-1.5 h-1.5 bg-yellow-500 rounded-full"></span> 預計總時長 (秒)
-                  </label>
-                  <input type="number" min="1" className="w-full bg-slate-900/80 border border-slate-700 rounded-xl px-4 py-3 text-slate-200 outline-none focus:ring-1 focus:ring-yellow-500/50" value={formData.duration} onChange={(e) => setFormData({ ...formData, duration: e.target.value })} />
-                </div>
-                
-                <SuggestionDropdown label="故事調性" value={formData.tone} options={TONES} onSelect={(v) => setFormData({...formData, tone: v})} />
-              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
+                {/* Left Column: Core Settings */}
+                <div className="lg:col-span-8 space-y-8">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <SuggestionDropdown label="導演視覺風格" value={formData.directorStyle} options={DIRECTORS} onSelect={(v) => setFormData({...formData, directorStyle: v})} />
+                    <SuggestionDropdown label="影像色調風格" value={formData.style} options={VISUAL_STYLES} onSelect={(v) => setFormData({...formData, style: v})} />
+                    <SuggestionDropdown label="影片結構模式" value={formData.structureType} options={STRUCTURES} onSelect={(v) => setFormData({...formData, structureType: v})} />
+                    <SuggestionDropdown label="故事調性" value={formData.tone} options={TONES} onSelect={(v) => setFormData({...formData, tone: v})} />
+                  </div>
 
-              <div className="space-y-2">
-                <SuggestionDropdown label="訴求對象" value={formData.targetAudience} options={AUDIENCES} onSelect={(v) => setFormData({...formData, targetAudience: v})} />
-              </div>
+                  <div className="space-y-4">
+                    <label className="text-xs font-black text-slate-500 uppercase tracking-widest flex items-center gap-2">專業製作選項 (複選)</label>
+                    <div className="flex flex-wrap gap-2.5 p-4 bg-slate-950/40 border border-slate-800 rounded-3xl">
+                      {FEATURES.map(f => (
+                        <button 
+                          key={f} 
+                          type="button" 
+                          onClick={() => handleToggleFeature(f)} 
+                          className={`px-4 py-2 rounded-full text-[10px] font-black border transition-all duration-300 ${formData.features.includes(f) ? 'bg-yellow-500 text-slate-950 border-yellow-400 shadow-lg shadow-yellow-500/20' : 'bg-slate-900/60 text-slate-500 border-slate-800 hover:border-slate-600'}`}
+                        >
+                          {f}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
 
-              <div className="space-y-4">
-                <label className="text-xs font-black text-slate-500 uppercase tracking-widest flex items-center gap-2">專業製作選項 (複選)</label>
-                <div className="flex flex-wrap gap-2.5 max-h-48 overflow-y-auto p-4 bg-slate-950/40 border border-slate-800 rounded-3xl custom-scrollbar">
-                  {FEATURES.map(f => (
-                    <button 
-                      key={f} 
-                      type="button" 
-                      onClick={() => handleToggleFeature(f)} 
-                      className={`px-4 py-2 rounded-full text-[10px] font-black border transition-all duration-300 ${formData.features.includes(f) ? 'bg-yellow-500 text-slate-950 border-yellow-400 shadow-lg shadow-yellow-500/20' : 'bg-slate-900/60 text-slate-500 border-slate-800 hover:border-slate-600'}`}
-                    >
-                      {f}
-                    </button>
-                  ))}
+                {/* Right Column: Production Specs */}
+                <div className="lg:col-span-4 space-y-6 bg-slate-950/30 p-6 rounded-[2rem] border border-slate-800/50">
+                  <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-[0.2em] mb-4">製作規格</h4>
+                  
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-black text-slate-600 uppercase tracking-widest flex items-center gap-2">鏡頭數量</label>
+                    <input type="number" min="1" max="30" className="w-full bg-slate-900/80 border border-slate-700 rounded-xl px-4 py-3 text-slate-200 outline-none focus:ring-1 focus:ring-yellow-500/50" value={formData.sceneCount} onChange={(e) => setFormData({ ...formData, sceneCount: e.target.value })} />
+                  </div>
+                  
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-black text-slate-600 uppercase tracking-widest flex items-center gap-2">預計總時長 (秒)</label>
+                    <input type="number" min="1" className="w-full bg-slate-900/80 border border-slate-700 rounded-xl px-4 py-3 text-slate-200 outline-none focus:ring-1 focus:ring-yellow-500/50" value={formData.duration} onChange={(e) => setFormData({ ...formData, duration: e.target.value })} />
+                  </div>
+
+                  <SuggestionDropdown label="訴求對象" value={formData.targetAudience} options={AUDIENCES} onSelect={(v) => setFormData({...formData, targetAudience: v})} />
                 </div>
               </div>
 
@@ -529,14 +1062,36 @@ export default function App() {
         ) : (
           <div className="animate-fade-in space-y-10">
             {/* 控制項 */}
-            <div className="flex flex-col md:flex-row justify-between items-center no-print gap-6 bg-slate-900/50 backdrop-blur-xl p-6 rounded-3xl border border-slate-800 shadow-xl">
+            <div className="flex flex-col md:flex-row justify-between items-center no-print gap-6 bg-slate-900/40 backdrop-blur-xl p-6 rounded-[2rem] border border-slate-800 shadow-xl">
                <div className="space-y-1">
-                 <h2 className="text-2xl font-black text-white tracking-tighter uppercase">Production <span className="text-yellow-500">Preview</span></h2>
-                 <p className="text-slate-500 text-xs font-medium">風格模擬: {formData.directorStyle.split('：')[0]}</p>
+                 <h2 className="text-xl font-black text-white tracking-tighter uppercase">分鏡 <span className="text-yellow-500">腳本</span></h2>
+                 <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest">風格：{formData.directorStyle.split('：')[0]}</p>
                </div>
-               <div className="flex flex-wrap justify-center gap-3">
-                 <button onClick={() => setStep(1)} className="px-6 py-2.5 bg-slate-900 border border-slate-700 rounded-2xl text-[11px] font-black uppercase hover:bg-slate-800 transition-all flex items-center gap-2">
-                   <i className="fas fa-rotate-left"></i> 重新規劃
+               <div className="flex items-center gap-3">
+                 <button 
+                   onClick={() => setStep(1)} 
+                   className="px-5 py-2 bg-slate-900/80 border border-slate-800 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 transition-all flex items-center gap-2 text-slate-400 hover:text-slate-200"
+                 >
+                   <i className="fas fa-edit"></i> 編輯大綱
+                 </button>
+                 <button 
+                   onClick={() => {
+                     const newScene: Scene = {
+                       sceneNumber: scenes.length + 1,
+                       cameraDirection: '新鏡頭指令...',
+                       voiceover: '新旁白內容...',
+                       estimatedDuration: 5,
+                       imagePrompt: '描述新鏡頭的畫面...',
+                       klingPrompt: '',
+                       structure: '',
+                       notes: ''
+                     };
+                     setScenes([...scenes, newScene]);
+                     showToast("已新增空白鏡頭");
+                   }} 
+                   className="px-5 py-2 bg-yellow-500 text-slate-950 rounded-xl text-[10px] font-black uppercase tracking-widest hover:brightness-110 transition-all flex items-center gap-2 shadow-lg shadow-yellow-500/20"
+                 >
+                   <i className="fas fa-plus"></i> 新增鏡頭
                  </button>
                </div>
             </div>
@@ -564,32 +1119,51 @@ export default function App() {
                         </div>
                       )}
                       <div className="absolute top-6 left-6 flex items-center gap-3">
-                        <div className="bg-yellow-500 px-4 py-1.5 rounded-full text-[10px] font-black text-slate-950 shadow-xl border border-yellow-400 uppercase tracking-tighter">Shot {s.sceneNumber}</div>
-                        <div className="bg-slate-900/80 backdrop-blur-md px-3 py-1 rounded-full text-[9px] font-bold text-slate-400 border border-slate-700 uppercase tracking-widest">{s.estimatedDuration}s</div>
+                        <div className="bg-yellow-500 px-4 py-1.5 rounded-full text-[10px] font-black text-slate-950 shadow-xl border border-yellow-400 uppercase tracking-tighter">鏡頭 {s.sceneNumber}</div>
+                        <div className="bg-slate-900/80 backdrop-blur-md px-3 py-1 rounded-full text-[9px] font-bold text-slate-400 border border-slate-700 uppercase tracking-widest">{s.estimatedDuration}秒</div>
                       </div>
                     </div>
                     <div className="lg:col-span-7 p-8 md:p-10 space-y-8 flex flex-col justify-between">
                       <div className="space-y-6">
                         <div className="space-y-3">
-                          <label className="text-[10px] font-black text-slate-600 uppercase tracking-widest flex items-center gap-2">
-                            <i className="fas fa-video text-blue-500"></i> 導演鏡位指令
-                          </label>
-                          <textarea 
-                            className="w-full bg-slate-950/40 border border-slate-800/50 rounded-2xl p-4 text-slate-200 text-sm leading-relaxed outline-none focus:border-yellow-500/30 transition-all custom-scrollbar" 
-                            rows={3} 
+                          <div className="flex justify-between items-center">
+                            <label className="text-[10px] font-black text-slate-600 uppercase tracking-widest flex items-center gap-2">
+                              <i className="fas fa-video text-blue-500"></i> 導演鏡位指令
+                            </label>
+                            <button 
+                              onClick={() => handleRefineCamera(i)}
+                              disabled={s.isOptimizingCamera}
+                              className="text-[9px] font-black text-blue-500/60 hover:text-blue-400 transition-all uppercase tracking-widest flex items-center gap-1.5 no-print"
+                            >
+                              {s.isOptimizingCamera ? <i className="fas fa-circle-notch animate-spin"></i> : <i className="fas fa-wand-magic-sparkles"></i>}
+                              AI 優化
+                            </button>
+                          </div>
+                          <RichTextEditor 
                             value={s.cameraDirection} 
-                            onChange={(e) => onUpdateScene(i, 'cameraDirection', e.target.value)} 
+                            onChange={(val) => onUpdateScene(i, 'cameraDirection', val)}
+                            placeholder="輸入鏡位指令..."
                           />
                         </div>
                         <div className="space-y-3">
-                          <label className="text-[10px] font-black text-slate-600 uppercase tracking-widest flex items-center gap-2">
-                            <i className="fas fa-microphone text-orange-500"></i> 旁白配音 (VO)
-                          </label>
-                          <textarea 
-                            className="w-full bg-slate-950/40 border border-slate-800/50 rounded-2xl p-4 text-slate-300 italic text-sm leading-relaxed outline-none focus:border-yellow-500/30 transition-all custom-scrollbar" 
-                            rows={2} 
+                          <div className="flex justify-between items-center">
+                            <label className="text-[10px] font-black text-slate-600 uppercase tracking-widest flex items-center gap-2">
+                              <i className="fas fa-microphone text-orange-500"></i> 旁白配音 (VO)
+                            </label>
+                            <button 
+                              onClick={() => handleRefineVO(i)}
+                              disabled={s.isOptimizingVO}
+                              className="text-[9px] font-black text-orange-500/60 hover:text-orange-400 transition-all uppercase tracking-widest flex items-center gap-1.5 no-print"
+                            >
+                              {s.isOptimizingVO ? <i className="fas fa-circle-notch animate-spin"></i> : <i className="fas fa-wand-magic-sparkles"></i>}
+                              AI 優化
+                            </button>
+                          </div>
+                          <RichTextEditor 
                             value={s.voiceover} 
-                            onChange={(e) => onUpdateScene(i, 'voiceover', e.target.value)} 
+                            onChange={(val) => onUpdateScene(i, 'voiceover', val)}
+                            placeholder="輸入旁白內容..."
+                            className="italic"
                           />
                         </div>
                       </div>
@@ -599,13 +1173,26 @@ export default function App() {
                           <span className="text-[9px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-2">
                             <i className="fas fa-robot text-purple-500"></i> Kling Video Prompt
                           </span>
-                          <button onClick={() => { navigator.clipboard.writeText(s.klingPrompt); showToast("Prompt Copied"); }} className="text-[9px] font-black text-yellow-500/60 hover:text-yellow-500 transition-colors uppercase tracking-widest">
-                            <i className="fas fa-copy mr-1"></i> Copy
-                          </button>
+                          <div className="flex items-center gap-4">
+                            <button 
+                              onClick={() => handleUpdateKling(i)}
+                              disabled={s.isOptimizingKling}
+                              className="text-[9px] font-black text-purple-500/60 hover:text-purple-400 transition-all uppercase tracking-widest flex items-center gap-1.5"
+                            >
+                              {s.isOptimizingKling ? <i className="fas fa-circle-notch animate-spin"></i> : <i className="fas fa-sync-alt"></i>}
+                              依內容更新
+                            </button>
+                            <button onClick={() => { navigator.clipboard.writeText(s.klingPrompt); showToast("提示詞已複製"); }} className="text-[9px] font-black text-yellow-500/60 hover:text-yellow-500 transition-colors uppercase tracking-widest">
+                              <i className="fas fa-copy mr-1"></i> 複製
+                            </button>
+                          </div>
                         </div>
-                        <div className="p-4 bg-slate-950/60 border border-slate-800 rounded-xl text-[10px] text-slate-500 font-mono leading-relaxed max-h-24 overflow-y-auto custom-scrollbar">
-                          {s.klingPrompt}
-                        </div>
+                        <textarea 
+                          className="w-full bg-slate-950/60 border border-slate-800 rounded-xl p-4 text-[10px] text-slate-500 font-mono leading-relaxed outline-none focus:border-yellow-500/30 transition-all custom-scrollbar" 
+                          rows={3}
+                          value={s.klingPrompt}
+                          onChange={(e) => onUpdateScene(i, 'klingPrompt', e.target.value)}
+                        />
                       </div>
                     </div>
                   </div>
@@ -614,9 +1201,9 @@ export default function App() {
             </div>
 
             <div className="py-20 text-center no-print space-y-4">
-               <h4 className="text-slate-600 text-[10px] font-black uppercase tracking-[0.4em]">導演我最行 加強版 App (InspoDirector AI) End of Script</h4>
+               <h4 className="text-slate-600 text-[10px] font-black uppercase tracking-[0.4em]">導演我最行 加強版 App (InspoDirector AI) 腳本結束</h4>
                <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="px-8 py-3 rounded-full border border-slate-800 text-[10px] font-bold text-slate-500 hover:text-yellow-500 hover:border-yellow-500/30 transition-all uppercase tracking-widest">
-                 <i className="fas fa-arrow-up mr-2"></i> Back to Top
+                 <i className="fas fa-arrow-up mr-2"></i> 回到頂部
                </button>
             </div>
           </div>

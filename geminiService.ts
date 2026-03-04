@@ -103,3 +103,57 @@ export const generateSceneSketch = async (imagePrompt: string, sketchStyle: stri
   const part = response.candidates?.[0].content.parts.find(p => p.inlineData);
   return part?.inlineData ? `data:image/png;base64,${part.inlineData.data}` : "";
 };
+
+/**
+ * 優化導演鏡位指令
+ */
+export const refineCameraDirection = async (current: string, directorStyle: string): Promise<string> => {
+  const response = await ai.models.generateContent({
+    model: "gemini-3-flash-preview",
+    contents: `
+      你是一位專業電影導演。請優化以下鏡位指令，使其更具備「${directorStyle}」的視覺美學與專業術語。
+      
+      原始指令: "${current}"
+      
+      請直接輸出優化後的繁體中文指令，不要包含額外解釋。
+    `,
+  });
+  return response.text || current;
+};
+
+/**
+ * 優化旁白配音
+ */
+export const refineVoiceover = async (current: string, tone: string): Promise<string> => {
+  const response = await ai.models.generateContent({
+    model: "gemini-3-flash-preview",
+    contents: `
+      你是一位專業配音導演。請優化以下旁白內容，使其更符合「${tone}」的語氣，並更具備感染力。
+      
+      原始內容: "${current}"
+      
+      請直接輸出優化後的繁體中文內容，不要包含額外解釋。
+    `,
+  });
+  return response.text || current;
+};
+
+/**
+ * 根據鏡位與旁白更新 Kling 提示詞
+ */
+export const regenerateKlingPrompt = async (camera: string, voiceover: string, style: string): Promise<string> => {
+  const response = await ai.models.generateContent({
+    model: "gemini-3-flash-preview",
+    contents: `
+      你是一位 AI 影像提示詞專家。請根據以下鏡位指令與旁白內容，生成一段專為 KLING AI 優化的影像提示詞 (英文)。
+      
+      鏡位指令: "${camera}"
+      旁白內容: "${voiceover}"
+      視覺風格: "${style}"
+      
+      格式規範：[Subject & Details] + [Action/Physics] + [Environment/Lighting] + [Camera Movement] + [Quality Tags]。
+      請直接輸出英文提示詞，不要包含額外解釋。
+    `,
+  });
+  return response.text || "";
+};

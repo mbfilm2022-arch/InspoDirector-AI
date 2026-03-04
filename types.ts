@@ -9,6 +9,9 @@ export interface Scene {
   notes: string;
   imageUrl?: string;
   isGeneratingImage?: boolean;
+  isOptimizingCamera?: boolean;
+  isOptimizingVO?: boolean;
+  isOptimizingKling?: boolean;
   visualConsistencyTag?: string;
 }
 
@@ -24,4 +27,13 @@ export interface ScriptRequest {
   targetAudience: string; 
   sketchStyle: string; 
   features: string[];
+}
+
+export interface SavedScript {
+  id: string;
+  user_id?: string;
+  created_at: string;
+  title: string;
+  form_data: ScriptRequest;
+  scenes: Scene[];
 }
