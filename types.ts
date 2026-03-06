@@ -14,6 +14,11 @@ export interface Scene {
   isOptimizingVO?: boolean;
   isOptimizingKling?: boolean;
   visualConsistencyTag?: string;
+  // Shot List Technical Details
+  shotType?: string;      // e.g., CU, MS, WS
+  cameraAngle?: string;   // e.g., Low, High, Eye-level
+  cameraMovement?: string; // e.g., Pan, Tilt, Zoom
+  subjectAction?: string; // Detailed action description
 }
 
 export interface ScriptRequest {

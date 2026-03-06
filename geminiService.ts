@@ -54,6 +54,11 @@ export const generateScript = async (params: ScriptRequest): Promise<Scene[]> =>
     2. 為每一幕生成專為 KLING AI 優化的影像提示詞 (英文)。格式：[Subject & Details] + [Action/Physics] + [Environment/Lighting] + [Camera Movement] + [Quality Tags]。
     3. 影像提示詞必須融入「分鏡預覽風格」的視覺特徵。
     4. 生成一個 "visualConsistencyTag" 描述整體的視覺一致性特徵（光影、色彩、角色外貌）。
+    5. 針對每一幕，提供專業的「拍攝清單 (Shot List)」細節：
+       - shotType: 鏡別 (如 CU 特寫, MS 中景, WS 全景, ECU 大特寫, POV 第一人稱)
+       - cameraAngle: 鏡頭角度 (如 Low Angle 低角度, High Angle 高角度, Eye-level 平視)
+       - cameraMovement: 鏡頭運動 (如 Pan 搖鏡, Tilt 俯仰, Zoom 變焦, Dolly 推拉)
+       - subjectAction: 畫面中的主體動作詳細描述
 
     請輸出 JSON 陣列。
   `;
@@ -78,8 +83,12 @@ export const generateScript = async (params: ScriptRequest): Promise<Scene[]> =>
             estimatedDuration: { type: Type.NUMBER },
             notes: { type: Type.STRING },
             visualConsistencyTag: { type: Type.STRING },
+            shotType: { type: Type.STRING },
+            cameraAngle: { type: Type.STRING },
+            cameraMovement: { type: Type.STRING },
+            subjectAction: { type: Type.STRING },
           },
-          required: ["sceneNumber", "imagePrompt", "klingPrompt", "cameraDirection", "voiceover", "estimatedDuration"],
+          required: ["sceneNumber", "imagePrompt", "klingPrompt", "cameraDirection", "voiceover", "estimatedDuration", "shotType", "cameraAngle", "cameraMovement", "subjectAction"],
         },
       },
     },

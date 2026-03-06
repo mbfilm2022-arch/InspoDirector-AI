@@ -158,17 +158,24 @@ const INITIAL_FORM_DATA: ScriptRequest = {
       <div className="flex bg-slate-900/80 p-1 rounded-xl border border-slate-800 shadow-inner">
         <button 
           onClick={() => setStep(1)}
-          className={`px-4 md:px-8 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${currentStep === 1 ? 'bg-yellow-500 text-slate-950 shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}
+          className={`px-3 md:px-6 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${currentStep === 1 ? 'bg-yellow-500 text-slate-950 shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}
         >
           <i className="fas fa-pen-nib"></i>
           <span className="hidden md:inline">編輯器</span>
         </button>
         <button 
           onClick={() => setStep(2)}
-          className={`px-4 md:px-8 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${currentStep === 2 ? 'bg-yellow-500 text-slate-950 shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}
+          className={`px-3 md:px-6 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${currentStep === 2 ? 'bg-yellow-500 text-slate-950 shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}
         >
           <i className="fas fa-eye"></i>
           <span className="hidden md:inline">分鏡腳本</span>
+        </button>
+        <button 
+          onClick={() => setStep(3)}
+          className={`px-3 md:px-6 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-2 ${currentStep === 3 ? 'bg-yellow-500 text-slate-950 shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}
+        >
+          <i className="fas fa-list-ol"></i>
+          <span className="hidden md:inline">拍攝清單</span>
         </button>
       </div>
 
@@ -1303,7 +1310,7 @@ export default function App() {
               </button>
             </section>
           </div>
-        ) : (
+        ) : step === 2 ? (
           <div className="animate-fade-in space-y-10">
             {/* 控制項 */}
             <div className="flex flex-col md:flex-row justify-between items-center no-print gap-6 bg-slate-900/40 backdrop-blur-xl p-6 rounded-[2rem] border border-slate-800 shadow-xl">
@@ -1453,6 +1460,99 @@ export default function App() {
                <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="px-8 py-3 rounded-full border border-slate-800 text-[10px] font-bold text-slate-500 hover:text-yellow-500 hover:border-yellow-500/30 transition-all uppercase tracking-widest">
                  <i className="fas fa-arrow-up mr-2"></i> 回到頂部
                </button>
+            </div>
+          </div>
+        ) : (
+          <div className="animate-fade-in space-y-10">
+            {/* Step 3: Shot List */}
+            <div className="flex flex-col md:flex-row justify-between items-center no-print gap-6 bg-slate-900/40 backdrop-blur-xl p-6 rounded-[2rem] border border-slate-800 shadow-xl">
+                <div className="space-y-1">
+                  <h2 className="text-xl font-black text-white tracking-tighter uppercase">拍攝 <span className="text-yellow-500">清單 (Shot List)</span></h2>
+                  <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest">整理與細化每個鏡頭的技術細節</p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <button 
+                    onClick={() => setStep(2)} 
+                    className="px-5 py-2 bg-slate-900/80 border border-slate-800 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 transition-all flex items-center gap-2 text-slate-400 hover:text-slate-200"
+                  >
+                    <i className="fas fa-arrow-left"></i> 返回分鏡
+                  </button>
+                </div>
+            </div>
+
+            <div className="overflow-x-auto bg-slate-900/40 backdrop-blur-xl border border-slate-800 rounded-[2rem] shadow-2xl">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-800">
+                    <th className="px-6 py-5 text-[10px] font-black text-slate-500 uppercase tracking-widest">鏡號</th>
+                    <th className="px-6 py-5 text-[10px] font-black text-slate-500 uppercase tracking-widest">鏡別 (Shot Type)</th>
+                    <th className="px-6 py-5 text-[10px] font-black text-slate-500 uppercase tracking-widest">角度 (Angle)</th>
+                    <th className="px-6 py-5 text-[10px] font-black text-slate-500 uppercase tracking-widest">運動 (Movement)</th>
+                    <th className="px-6 py-5 text-[10px] font-black text-slate-500 uppercase tracking-widest">主體動作 (Action)</th>
+                    <th className="px-6 py-5 text-[10px] font-black text-slate-500 uppercase tracking-widest">時長</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/50">
+                  {scenes.map((s, i) => (
+                    <tr key={s.id} className="hover:bg-slate-800/30 transition-colors group">
+                      <td className="px-6 py-5">
+                        <span className="w-8 h-8 flex items-center justify-center bg-yellow-500 text-slate-950 rounded-lg text-xs font-black">{s.sceneNumber}</span>
+                      </td>
+                      <td className="px-6 py-5">
+                        <input 
+                          type="text" 
+                          className="bg-transparent border-none text-slate-200 text-sm focus:ring-0 w-full placeholder:text-slate-700 outline-none" 
+                          value={s.shotType || ''} 
+                          onChange={(e) => onUpdateScene(i, 'shotType', e.target.value)}
+                          placeholder="如: CU, MS..."
+                        />
+                      </td>
+                      <td className="px-6 py-5">
+                        <input 
+                          type="text" 
+                          className="bg-transparent border-none text-slate-200 text-sm focus:ring-0 w-full placeholder:text-slate-700 outline-none" 
+                          value={s.cameraAngle || ''} 
+                          onChange={(e) => onUpdateScene(i, 'cameraAngle', e.target.value)}
+                          placeholder="如: Low Angle..."
+                        />
+                      </td>
+                      <td className="px-6 py-5">
+                        <input 
+                          type="text" 
+                          className="bg-transparent border-none text-slate-200 text-sm focus:ring-0 w-full placeholder:text-slate-700 outline-none" 
+                          value={s.cameraMovement || ''} 
+                          onChange={(e) => onUpdateScene(i, 'cameraMovement', e.target.value)}
+                          placeholder="如: Pan, Tilt..."
+                        />
+                      </td>
+                      <td className="px-6 py-5">
+                        <textarea 
+                          className="bg-transparent border-none text-slate-200 text-sm focus:ring-0 w-full placeholder:text-slate-700 resize-none custom-scrollbar outline-none" 
+                          rows={2}
+                          value={s.subjectAction || ''} 
+                          onChange={(e) => onUpdateScene(i, 'subjectAction', e.target.value)}
+                          placeholder="描述主體動作..."
+                        />
+                      </td>
+                      <td className="px-6 py-5">
+                        <div className="flex items-center gap-2">
+                          <input 
+                            type="number" 
+                            className="bg-transparent border-none text-slate-200 text-sm focus:ring-0 w-12 text-center outline-none" 
+                            value={s.estimatedDuration} 
+                            onChange={(e) => onUpdateScene(i, 'estimatedDuration', parseInt(e.target.value) || 0)}
+                          />
+                          <span className="text-[10px] font-bold text-slate-600 uppercase">秒</span>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            
+            <div className="py-10 text-center no-print">
+               <p className="text-slate-600 text-[10px] font-black uppercase tracking-[0.4em]">拍攝清單模式 - 點擊文字即可直接編輯</p>
             </div>
           </div>
         )}
